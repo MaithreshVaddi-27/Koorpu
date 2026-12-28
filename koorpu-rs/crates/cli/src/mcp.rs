@@ -214,6 +214,16 @@ fn validate_mcp_profile_path(
     Ok(Some(canon))
 }
 
+const MAX_MCP_QUERY_BYTES: usize = 4_096;
+const MAX_MCP_TEXT_BYTES: usize = 512_000;
+
+fn check_mcp_len(value: &str, field: &str, max_bytes: usize) -> Result<()> {
+    if value.len() > max_bytes {
+        anyhow::bail!("{field} exceeds maximum size of {max_bytes} bytes");
+    }
+    Ok(())
+}
+
 fn call_tool(name: &str, args: &Value, paths: &ResolvedPaths, cwd: &Path) -> Result<Value> {
     match name {
         "koorpu_doctor" => {
@@ -247,6 +257,7 @@ fn call_tool(name: &str, args: &Value, paths: &ResolvedPaths, cwd: &Path) -> Res
         }
         "koorpu_rank" => {
             let query = args.get("query").and_then(Value::as_str).unwrap_or("*");
+            check_mcp_len(query, "query", MAX_MCP_QUERY_BYTES)?;
             let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(20).clamp(1, 100) as usize;
             let max_age = args.get("maxAgeDays").and_then(Value::as_i64).unwrap_or(30).clamp(1, 365);
 
@@ -378,6 +389,7 @@ fn call_tool(name: &str, args: &Value, paths: &ResolvedPaths, cwd: &Path) -> Res
                 .get("text")
                 .and_then(Value::as_str)
                 .ok_or_else(|| anyhow::anyhow!("missing required parameter: text"))?;
+            check_mcp_len(text, "text", MAX_MCP_TEXT_BYTES)?;
             let findings = scan_posting_integrity(text);
             Ok(json!({
                 "untrustedExternalContent": true,
@@ -390,6 +402,7 @@ fn call_tool(name: &str, args: &Value, paths: &ResolvedPaths, cwd: &Path) -> Res
                 .get("markdown")
                 .and_then(Value::as_str)
                 .ok_or_else(|| anyhow::anyhow!("missing required parameter: markdown"))?;
+            check_mcp_len(markdown, "markdown", MAX_MCP_TEXT_BYTES)?;
             let report = audit_provenance_markdown_with_base(markdown, Some(cwd));
             Ok(serde_json::to_value(report)?)
         }
