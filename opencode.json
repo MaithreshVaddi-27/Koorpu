@@ -31,6 +31,18 @@
     { "action": "shell", "resource": "pdfinfo *", "effect": "allow" },
     { "action": "shell", "resource": "python tools/robots_check.py *", "effect": "allow" },
     { "action": "shell", "resource": "python3 tools/robots_check.py *", "effect": "allow" },
-    { "action": "shell", "resource": "koorpu *", "effect": "allow" }
+    { "action": "shell", "resource": "koorpu doctor *", "effect": "allow" },
+    { "action": "shell", "resource": "koorpu ai-status *", "effect": "allow" },
+    { "action": "shell", "resource": "koorpu analytics *", "effect": "allow" },
+    { "action": "shell", "resource": "koorpu eligibility *", "effect": "allow" },
+    { "action": "shell", "resource": "koorpu deadlines *", "effect": "allow" },
+    { "action": "shell", "resource": "koorpu guard *", "effect": "allow" },
+    { "action": "shell", "resource": "koorpu provenance *", "effect": "allow" },
+    { "action": "shell", "resource": "koorpu search *", "effect": "allow" },
+    { "action": "shell", "resource": "koorpu contract *", "effect": "allow" },
+    { "action": "shell", "resource": "koorpu latex-detect *", "effect": "allow" },
+    { "action": "shell", "resource": "koorpu tracker list *", "effect": "allow" },
+    { "action": "shell", "resource": "koorpu upskill *", "effect": "allow" },
+    { "action": "shell", "resource": "koorpu interview *", "effect": "allow" }
   ]
 }

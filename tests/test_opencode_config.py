@@ -70,6 +70,17 @@ class OpenCodeConfig(unittest.TestCase):
                     f"opencode.json must allow {tool} (used by /rank, /apply, salary lookup)",
                 )
 
+    def test_koorpu_cli_is_scoped_to_read_only_subcommands(self):
+        resources = [r.get("resource", "") for r in rules() if r.get("effect") == "allow"]
+        self.assertNotIn(
+            "koorpu *",
+            resources,
+            "opencode.json must not pre-approve blanket `koorpu *` (mutating commands require approval)",
+        )
+        for cmd in ("koorpu doctor", "koorpu analytics", "koorpu eligibility", "koorpu guard", "koorpu provenance"):
+            with self.subTest(cmd=cmd):
+                self.assertTrue(any(r.startswith(cmd) for r in resources))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -78,9 +78,23 @@ ALLOWED_PERMISSIONS = {
     # other workflow tools above.
     "Bash(python tools/robots_check.py:*)",
     "Bash(python3 tools/robots_check.py:*)",
-    # Native Rust CLI (deterministic discovery, scoring, guard, provenance, pii, deadlines, mcp).
-    # Symmetric with opencode.json (`koorpu *`).
-    "Bash(koorpu:*)",
+    # Native Rust CLI — read-only / pure inspection subcommands only.
+    # Mutating commands (init, setup, scrape, apply, tracker set/import/export,
+    # install-skills, uninstall-skills, pii, ics, export-seen, import-seen)
+    # require explicit host approval. Symmetric with opencode.json.
+    "Bash(koorpu doctor:*)",
+    "Bash(koorpu ai-status:*)",
+    "Bash(koorpu analytics:*)",
+    "Bash(koorpu eligibility:*)",
+    "Bash(koorpu deadlines:*)",
+    "Bash(koorpu guard:*)",
+    "Bash(koorpu provenance:*)",
+    "Bash(koorpu search:*)",
+    "Bash(koorpu contract:*)",
+    "Bash(koorpu latex-detect:*)",
+    "Bash(koorpu tracker list:*)",
+    "Bash(koorpu upskill:*)",
+    "Bash(koorpu interview:*)",
 }
 
 # Personal-data ignore rules that must never disappear from .gitignore.

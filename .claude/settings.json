@@ -25,7 +25,19 @@
       "Bash(pdfinfo:*)",
       "Bash(python tools/robots_check.py:*)",
       "Bash(python3 tools/robots_check.py:*)",
-      "Bash(koorpu:*)"
+      "Bash(koorpu doctor:*)",
+      "Bash(koorpu ai-status:*)",
+      "Bash(koorpu analytics:*)",
+      "Bash(koorpu eligibility:*)",
+      "Bash(koorpu deadlines:*)",
+      "Bash(koorpu guard:*)",
+      "Bash(koorpu provenance:*)",
+      "Bash(koorpu search:*)",
+      "Bash(koorpu contract:*)",
+      "Bash(koorpu latex-detect:*)",
+      "Bash(koorpu tracker list:*)",
+      "Bash(koorpu upskill:*)",
+      "Bash(koorpu interview:*)"
     ]
   }
 }
