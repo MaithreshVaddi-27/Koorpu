@@ -346,6 +346,9 @@ enum Commands {
         ref_url: String,
         #[arg(long)]
         profile: Option<PathBuf>,
+        /// Re-fetch the official posting URL (robots + SSRF IP-pinned) to promote evidence to Verified.
+        #[arg(long)]
+        fetch: bool,
     },
     /// Show configured AI provider, budget caps, and offline fallback status (never prints secrets).
     AiStatus,
@@ -1601,11 +1604,32 @@ async fn main() -> Result<()> {
                 println!("Imported {count} posting(s) from {}", input.display());
             }
         }
-        Commands::Eligibility { ref_url, profile } => {
+        Commands::Eligibility { ref_url, profile, fetch } => {
             let store = ApplyosStore::open(&paths.db_path)?;
-            let item = store
+            let mut item = store
                 .find_posting_by_url(&ref_url)?
                 .ok_or_else(|| anyhow::anyhow!("posting not found: {ref_url}"))?;
+            let mut verified_official_fetch = false;
+            let mut fetch_note: Option<String> = None;
+            if fetch {
+                let client = build_http_client()?;
+                match fetch_posting_detail(&client, &item.url).await {
+                    Ok(detail) if !detail.description.trim().is_empty() => {
+                        item.description = detail.description;
+                        if item.location.is_none() {
+                            item.location = detail.row.location;
+                        }
+                        store.upsert_posting(&item)?;
+                        verified_official_fetch = true;
+                    }
+                    Ok(_) => {
+                        fetch_note = Some("official page returned empty description; keeping stored text".into());
+                    }
+                    Err(e) => {
+                        fetch_note = Some(format!("official fetch failed (kept stored text): {e}"));
+                    }
+                }
+            }
             let model = find_scoring_model(&cwd);
             let prof = load_profile_or_default(profile, &paths.profile_dir)?;
             let cand = Candidate {
@@ -1636,7 +1660,7 @@ async fn main() -> Result<()> {
                 &item.url,
                 &item.description,
                 &ev.gates,
-                false,
+                verified_official_fetch,
                 &checked_at,
             );
             if cli.format == "json" {
@@ -1644,10 +1668,16 @@ async fn main() -> Result<()> {
                     "posting": { "id": item.id, "title": item.title, "company": item.company, "url": item.url },
                     "pass": ev.pass,
                     "score": ev.score,
+                    "verifiedOfficialFetch": verified_official_fetch,
+                    "fetchNote": fetch_note,
                     "eligibilityRecords": records,
                 }))?);
             } else {
-                println!("Eligibility evidence for {} — {} (score {:.0}):", item.title, item.company, ev.score);
+                let source_label = if verified_official_fetch { "verified online" } else { "stored text (pass --fetch to verify online)" };
+                println!("Eligibility evidence for {} — {} (score {:.0}, {source_label}):", item.title, item.company, ev.score);
+                if let Some(note) = &fetch_note {
+                    eprintln!("note: {note}");
+                }
                 for r in &records {
                     println!("  [{:?} · {:?}] {} — {}", r.verdict, r.status, r.field, r.evidence_quote.as_deref().unwrap_or("(no quote)"));
                 }
