@@ -552,6 +552,13 @@ pub fn eligibility_gate(description: &str) -> GateResult {
         "citizenship required",
         "citizenship mandatory",
         "must be a citizen",
+        "must be a us citizen",
+        "must be a u.s. citizen",
+        "must be an indian citizen",
+        "us citizen only",
+        "u.s. citizen only",
+        "us citizenship",
+        "u.s. citizenship",
         "citizens may apply",
         "citizens only",
         "citizen only",
@@ -561,6 +568,8 @@ pub fn eligibility_gate(description: &str) -> GateResult {
         "security clearance required",
         "security clearance mandatory",
         "requires security clearance",
+        "active security clearance",
+        "security clearance",
     ] {
         if lower.find(pat).is_some_and(negated_before) {
             continue;
@@ -1778,6 +1787,8 @@ mod tests {
     fn phase_a_negation_and_variant_gates_match_ts() {
         // eval g-022/g-023: negated citizenship passes; citizens-only phrasing fails.
         assert_eq!(eligibility_gate("No citizenship required.").verdict, GateVerdict::PASS);
+        assert_eq!(eligibility_gate("Must be a US citizen with active security clearance.").verdict, GateVerdict::FAIL);
+        assert_eq!(eligibility_gate("No security clearance required.").verdict, GateVerdict::PASS);
         assert_eq!(eligibility_gate("Only Indian citizens may apply.").verdict, GateVerdict::FAIL);
         assert_eq!(eligibility_gate("Indian citizens only.").verdict, GateVerdict::FAIL);
         // eval g-020: explicit no-bond statement is not a bond.

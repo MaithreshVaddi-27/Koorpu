@@ -385,10 +385,34 @@ const TRACKED_SKILL_TOKENS: &[&str] = &[
 
 fn text_has_skill_token(haystack_lower: &str, token: &str) -> bool {
     if token.contains('+') || token.contains('#') || token.contains('.') {
-        haystack_lower.contains(token)
-    } else {
-        contains_word_ascii(haystack_lower, token)
+        return haystack_lower.contains(token);
     }
+    if token == "go" {
+        let bytes = haystack_lower.as_bytes();
+        let wlen = token.len();
+        let mut start = 0usize;
+        while let Some(pos) = haystack_lower[start..].find(token) {
+            let abs = start + pos;
+            let after = abs + wlen;
+            let before_ok = abs == 0
+                || (!bytes[abs - 1].is_ascii_alphanumeric() && bytes[abs - 1] != b'-');
+            let after_ok = after == bytes.len()
+                || (!bytes[after].is_ascii_alphanumeric() && bytes[after] != b'-');
+            if before_ok && after_ok {
+                // Reject plain English verb "go to ..." / "go into ..." — require Go context.
+                let tail = haystack_lower.get(after..).unwrap_or("").trim_start();
+                let is_english_verb = ["to ", "into ", "from ", "for ", "with ", "on ", "back "]
+                    .iter()
+                    .any(|prep| tail.starts_with(prep));
+                if !is_english_verb {
+                    return true;
+                }
+            }
+            start = abs + haystack_lower[abs..].chars().next().map_or(1, char::len_utf8);
+        }
+        return false;
+    }
+    contains_word_ascii(haystack_lower, token)
 }
 
 pub(crate) fn compute_skill_gaps(
@@ -629,7 +653,7 @@ async fn main() -> Result<()> {
                 }))?);
             } else {
                 println!(
-                    "Initialized native Rust ApplyOS ({}): {} (imported seen={imported_seen}, tracker={imported_csv})",
+                    "Initialized Koorpu ({}): {} (imported seen={imported_seen}, tracker={imported_csv})",
                     if paths.is_global { "global" } else { "project" },
                     paths.db_path.display()
                 );
@@ -1045,6 +1069,13 @@ async fn main() -> Result<()> {
                     }
                 }
             }
+            // Sort eligible postings first, then highest score descending, then title for determinism.
+            scored.sort_by(|a, b| {
+                b.1.pass
+                    .cmp(&a.1.pass)
+                    .then_with(|| b.1.score.total_cmp(&a.1.score))
+                    .then_with(|| a.0.title.cmp(&b.0.title))
+            });
             let updated_rows: Vec<StoredPosting> = scored.iter().map(|(p, _)| p.clone()).collect();
             store.upsert_postings_batch(&updated_rows)?;
             if cli.format == "json" {
@@ -1830,6 +1861,8 @@ mod tests {
         assert_eq!(gaps[0].skill, "kubernetes");
         assert_eq!(gaps[0].demand_count, 2);
         assert!(!gaps.iter().any(|g| g.skill == "rust" || g.skill == "java" || g.skill == "go"));
+        assert!(!text_has_skill_token("own our go-to-market strategy and go to meetings", "go"));
+        assert!(text_has_skill_token("experience with go, rust, and docker", "go"));
         assert_ne!(
             safe_slug("Acme", "SDE", "https://acme.example/1"),
             safe_slug("Acme", "SDE", "https://acme.example/2")

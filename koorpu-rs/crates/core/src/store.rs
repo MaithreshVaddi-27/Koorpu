@@ -540,6 +540,11 @@ impl ApplyosStore {
                 .or_else(|| entry.get("verdict"))
                 .and_then(Value::as_str)
                 .map(ToString::to_string);
+            let deadline = entry
+                .get("deadline")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|d| !d.is_empty());
             self.upsert_posting(&StoredPosting {
                 id: key.clone(),
                 dedupe_key: key.clone(),
@@ -553,6 +558,9 @@ impl ApplyosStore {
                 rank_score,
                 verdict,
             })?;
+            if let Some(d) = deadline {
+                self.set_posting_deadline(key, Some(d))?;
+            }
             imported += 1;
         }
         Ok(imported)

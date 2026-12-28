@@ -78,15 +78,15 @@ pub struct CandidateProfile {
     pub summary: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stage: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, alias = "grad_year", skip_serializing_if = "Option::is_none")]
     pub grad_year: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, alias = "graduation_year", skip_serializing_if = "Option::is_none")]
     pub graduation_year: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, alias = "stipend_floor", skip_serializing_if = "Option::is_none")]
     pub stipend_floor: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, alias = "ctc_floor", skip_serializing_if = "Option::is_none")]
     pub ctc_floor: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, alias = "notice_period_days", skip_serializing_if = "Option::is_none")]
     pub notice_period_days: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timezone: Option<String>,

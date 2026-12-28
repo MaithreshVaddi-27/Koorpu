@@ -692,6 +692,12 @@ pub fn parse_resume_text(text: &str) -> ParsedResume {
 /// Local text extraction via Poppler `pdftotext` (already used for ATS
 /// verification). The file never leaves this machine.
 pub fn extract_pdf_text(path: &std::path::Path) -> Result<String> {
+    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+        if matches!(ext.to_ascii_lowercase().as_str(), "txt" | "md") {
+            return std::fs::read_to_string(path)
+                .map_err(|e| anyhow::anyhow!("could not read text resume {}: {e}", path.display()));
+        }
+    }
     let out = std::process::Command::new("pdftotext")
         .arg("-layout")
         .arg(path)
