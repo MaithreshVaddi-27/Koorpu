@@ -437,24 +437,34 @@ pub fn location_gate(location: Option<&str>, candidate: &Candidate) -> GateResul
         return GateResult { gate: "location".into(), verdict: GateVerdict::FAIL, note: "location unstated (source gave none)".into() };
     };
     let loc = normalize_location(loc_raw);
+    let loc_is_remote = contains_word_ascii(&loc, "remote")
+        && !loc.contains("non-remote")
+        && !loc.contains("non remote")
+        && !loc.contains("not remote");
     let loc_city = loc.split(',').next().unwrap_or("").trim();
     for cand_loc in &candidate.locations {
         let norm_cand = normalize_location(cand_loc);
+        if norm_cand == "remote" {
+            if loc_is_remote {
+                return pass("location");
+            }
+            continue;
+        }
         let cand_city = norm_cand.split(',').next().unwrap_or("").trim();
         let cand_country = norm_cand
             .split(',')
             .nth(1)
             .map(str::trim)
             .unwrap_or("");
-        if loc.contains(&norm_cand)
-            || (!cand_city.is_empty() && loc.contains(cand_city))
-            || (!loc_city.is_empty() && norm_cand.contains(loc_city))
-            || (loc.contains("remote") && !cand_country.is_empty() && loc.contains(cand_country))
+        if contains_word_ascii(&loc, &norm_cand)
+            || (!cand_city.is_empty() && contains_word_ascii(&loc, cand_city))
+            || (!loc_city.is_empty() && contains_word_ascii(&norm_cand, loc_city))
+            || (loc_is_remote && !cand_country.is_empty() && contains_word_ascii(&loc, cand_country))
         {
             return pass("location");
         }
     }
-    if candidate.locations.iter().any(|l| l.eq_ignore_ascii_case("remote")) && loc.contains("remote") {
+    if candidate.locations.iter().any(|l| l.eq_ignore_ascii_case("remote")) && loc_is_remote {
         return pass("location");
     }
     GateResult { gate: "location".into(), verdict: GateVerdict::FAIL, note: format!("location \"{loc_raw}\" outside accepted set") }
@@ -739,7 +749,7 @@ fn split_sentences_preserving_decimals(text: &str) -> Vec<&str> {
 }
 
 fn parse_first_amount_near(text_lower: &str, unit_markers: &[&str]) -> Option<f64> {
-    let time_words = ["hour", "hours", "hr", "hrs", "day", "days", "week", "weeks", "intern", "interns", "people", "month", "months"];
+    let time_words = ["hour", "hours", "hr", "hrs", "day", "days", "week", "weeks", "intern", "interns", "people", "month", "months", "year", "years", "yr", "yrs"];
     for sentence in split_sentences_preserving_decimals(text_lower) {
         let mut best_pos: Option<usize> = None;
         for marker in unit_markers {
@@ -895,18 +905,23 @@ pub fn bond_gate(description: &str) -> GateResult {
     // Phase A mirror (eval g-020): "no service bond" / "zero service bond" is not a bond.
     let lower_bond = description.to_lowercase();
     for term in ["service agreement", "service bond", "training bond", "bond of"] {
-        if let Some(pos) = lower_bond.find(term) {
+        let has_unnegated = lower_bond.match_indices(term).any(|(pos, _)| {
             let mut from = pos.saturating_sub(25);
             while from > 0 && !lower_bond.is_char_boundary(from) {
                 from -= 1;
             }
-            let before = &lower_bond[from..pos];
-            if before
+            let raw_before = &lower_bond[from..pos];
+            // Stop at sentence punctuation so "Free lunch. Service bond applies." isn't suppressed.
+            let before = raw_before
+                .rsplit(['.', '!', '?', ';', '\n'])
+                .next()
+                .unwrap_or(raw_before);
+            !before
                 .split(|c: char| !c.is_alphabetic())
-                .any(|w| matches!(w, "no" | "not" | "without" | "never" | "zero" | "none" | "free"))
-            {
-                continue;
-            }
+                .any(|w| matches!(w, "no" | "not" | "without" | "never" | "zero" | "none"))
+        });
+        if !has_unnegated {
+            continue;
         }
         if let Some(snippet) = safe_snippet_around(description, term, 80) {
             let quoted = snippet.replace('|', "\\|");
@@ -1810,6 +1825,18 @@ mod tests {
         assert!(!is_date_only("20051299"));
         // Unicode word boundary: non-ASCII adjacent char must not match substring.
         assert!(!contains_word_ascii("résumé", "sum"));
+        // Wave 2 regressions: location false positives, bond clause boundary & "years" salary.
+        let remote_cand = Candidate { locations: vec!["Remote".into()], ..Default::default() };
+        assert_eq!(location_gate(Some("Non-remote, Berlin"), &remote_cand).verdict, GateVerdict::FAIL);
+        let blr_in = Candidate { locations: vec!["Bengaluru, IN".into()], ..Default::default() };
+        assert_eq!(location_gate(Some("Remote (Spain)"), &blr_in).verdict, GateVerdict::FAIL);
+        assert_eq!(bond_gate("Free lunch. Service bond applies.").verdict, GateVerdict::FLAG);
+        assert_eq!(bond_gate("No service bond during internship. Service bond applies after conversion.").verdict, GateVerdict::FLAG);
+        let exp_cand = Candidate { stage: "experienced".into(), ctc_floor: Some(12.0), ..Default::default() };
+        assert_eq!(
+            compensation_gate("5 years experience. Competitive salary.", &exp_cand).note,
+            "no compensation stated (not advertised)"
+        );
         assert_eq!(eligibility_gate("Only Indian citizens may apply.").verdict, GateVerdict::FAIL);
         assert_eq!(eligibility_gate("Indian citizens only.").verdict, GateVerdict::FAIL);
         // eval g-020: explicit no-bond statement is not a bond.

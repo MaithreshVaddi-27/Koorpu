@@ -576,7 +576,7 @@ pub fn parse_greenhouse_detail(company: &str, slug: &str, json_text: &str) -> Re
     let title = clean_opt_text(raw.title.as_deref()).unwrap_or_else(|| "Untitled".into());
     let location = clean_opt_text(raw.location.and_then(|l| l.name).as_deref());
     let description = clean_opt_text(raw.content.as_deref().map(strip_ats_html).as_deref())
-        .unwrap_or_else(|| "(no description returned)".into());
+        .unwrap_or_default();
     let url = raw
         .absolute_url
         .unwrap_or_else(|| format!("https://boards.greenhouse.io/{slug}/jobs/{id}"));
@@ -630,7 +630,7 @@ pub fn parse_smartrecruiters_detail(company: &str, slug: &str, json_text: &str) 
         }
     }
     let description = if section_texts.is_empty() {
-        "(no description returned)".into()
+        String::new()
     } else {
         section_texts.join("\n\n")
     };
@@ -713,7 +713,7 @@ pub async fn fetch_posting_detail(client: &Client, raw_url: &str) -> Result<Post
                     let expected = format!("lever:{slug}:{id}");
                     rows.into_iter().find(|r| r.id == expected || r.url.trim_end_matches('/').ends_with(&format!("/{id}")))
                 }) {
-                    let desc = hit.description.clone().unwrap_or_else(|| "(no description returned)".into());
+                    let desc = hit.description.clone().unwrap_or_default();
                     return Ok(PostingDetail { row: hit, description: desc });
                 }
             }
@@ -722,7 +722,7 @@ pub async fn fetch_posting_detail(client: &Client, raw_url: &str) -> Result<Post
             if let Some(job_id) = segs.last() {
                 let rows = enterprise::fetch_amazon(client, job_id).await?;
                 if let Some(hit) = rows.into_iter().find(|r| r.id == format!("amazon:{job_id}")) {
-                    let desc = hit.description.clone().unwrap_or_else(|| "(no description returned)".into());
+                    let desc = hit.description.clone().unwrap_or_default();
                     return Ok(PostingDetail { row: hit, description: desc });
                 }
             }
@@ -740,7 +740,7 @@ pub async fn fetch_posting_detail(client: &Client, raw_url: &str) -> Result<Post
                     r.id == format!("arbeitnow:{slug_seg}")
                         || r.url.trim_end_matches('/').ends_with(&format!("/{slug_seg}"))
                 }) {
-                    let desc = hit.description.clone().unwrap_or_else(|| "(no description returned)".into());
+                    let desc = hit.description.clone().unwrap_or_default();
                     return Ok(PostingDetail { row: hit, description: desc });
                 }
             }

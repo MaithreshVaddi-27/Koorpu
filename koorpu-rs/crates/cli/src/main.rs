@@ -502,6 +502,7 @@ fn build_apply_json_entry(
         "templateKind": pack.template_kind,
         "gaps": pack.gaps,
         "traces": pack.traces,
+        "integrityFindings": pack.integrity_findings,
         "markdownPath": artifacts.md_path,
         "texPath": artifacts.tex_path,
         "pitchPath": artifacts.pitch_path,
@@ -1172,7 +1173,7 @@ async fn main() -> Result<()> {
                 let detected = detect_board_host(&item.ref_url);
                 if item.description.trim().is_empty() {
                     if let Ok(Some(cached)) = store.find_posting_by_url(&item.ref_url) {
-                        if !cached.description.is_empty() {
+                        if !cached.description.trim().is_empty() {
                             item.description = cached.description;
                             evidence_source = "stored";
                         }
@@ -1185,33 +1186,38 @@ async fn main() -> Result<()> {
                         if item.location.is_none() {
                             item.location = cached.location;
                         }
-                    } else if let Some(ref c) = client {
-                        if let Ok(det) = fetch_posting_detail(c, &item.ref_url).await {
-                            evidence_source = "fetched";
-                            item.description = det.description.clone();
-                            if item.title.is_none() {
-                                item.title = Some(det.row.title.clone());
-                            }
-                            if item.company.is_none() {
-                                item.company = Some(det.row.company.clone());
-                            }
-                            if item.location.is_none() {
-                                item.location = det.row.location.clone();
-                            }
-                            let key = compute_dedupe_key(&det.row.company, &det.row.title, det.row.location.as_deref(), &det.row.url);
-                            let _ = store.upsert_posting(&StoredPosting {
-                                id: det.row.id,
-                                dedupe_key: key,
-                                title: det.row.title,
+                    }
+                    if item.description.trim().is_empty() {
+                        if let Some(ref c) = client {
+                            if let Ok(det) = fetch_posting_detail(c, &item.ref_url).await {
+                                if !det.description.trim().is_empty() {
+                                    evidence_source = "fetched";
+                                    item.description = det.description.clone();
+                                }
+                                if item.title.is_none() {
+                                    item.title = Some(det.row.title.clone());
+                                }
+                                if item.company.is_none() {
+                                    item.company = Some(det.row.company.clone());
+                                }
+                                if item.location.is_none() {
+                                    item.location = det.row.location.clone();
+                                }
+                                let key = compute_dedupe_key(&det.row.company, &det.row.title, det.row.location.as_deref(), &det.row.url);
+                                let _ = store.upsert_posting(&StoredPosting {
+                                    id: det.row.id,
+                                    dedupe_key: key,
+                                    title: det.row.title,
                                 company: det.row.company,
                                 location: det.row.location,
                                 posted_date: det.row.date,
                                 url: det.row.url,
                                 portal: det.row.portal,
                                 description: det.description,
-                                rank_score: None,
-                                verdict: None,
-                            });
+                                    rank_score: None,
+                                    verdict: None,
+                                });
+                            }
                         }
                     }
                 }
@@ -1435,7 +1441,8 @@ async fn main() -> Result<()> {
                 if let Some(ref u) = url {
                     if let Ok(Some(cached)) = store.find_posting_by_url(u) {
                         desc = cached.description;
-                    } else if fetch {
+                    }
+                    if desc.trim().is_empty() && fetch {
                         let client = build_http_client()?;
                         if let Ok(det) = fetch_posting_detail(&client, u).await {
                             desc = det.description;

@@ -140,6 +140,11 @@ pub(crate) fn cmd_pii(
     if action == "scrub" {
         let res = scrub_pii(&text, tokens);
         atomic_write(map, serde_json::to_string_pretty(&res.map)?.as_bytes())?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(map, std::fs::Permissions::from_mode(0o600));
+        }
         if let Some(dest) = out {
             atomic_write(dest, res.scrubbed.as_bytes())?;
             println!(

@@ -207,9 +207,13 @@ pub fn audit_provenance_markdown_with_base(
     let mut current_start = 1usize;
     let mut current_body = String::new();
 
+    let mut in_fence = false;
     for (idx, line) in markdown.lines().enumerate() {
         let lineno = idx + 1;
-        if line.starts_with("## ") || line.starts_with("### ") {
+        if line.trim_start().starts_with("```") {
+            in_fence = !in_fence;
+        }
+        if !in_fence && (line.starts_with("## ") || line.starts_with("### ")) {
             if let Some(h) = current_heading.take() {
                 sections.push((h, current_start, std::mem::take(&mut current_body)));
             }
@@ -223,7 +227,25 @@ pub fn audit_provenance_markdown_with_base(
     if let Some(h) = current_heading {
         sections.push((h, current_start, current_body));
     } else if !markdown.trim().is_empty() {
-        sections.push(("Document".to_string(), 1, markdown.to_string()));
+        // Heading-less bullet lists (e.g., `- Built API (+40%). source: cv.md`):
+        // audit each bullet with its own inline marker instead of lumping into one entry.
+        let bullets: Vec<(usize, &str)> = markdown
+            .lines()
+            .enumerate()
+            .filter_map(|(i, l)| {
+                let t = l.trim_start();
+                (t.starts_with("- ") || t.starts_with("* ")).then_some((i + 1, t))
+            })
+            .collect();
+        if !bullets.is_empty() {
+            for (lineno, bullet) in bullets {
+                let text = bullet[2..].trim();
+                let heading: String = text.chars().take(60).collect();
+                sections.push((heading, lineno, text.to_string()));
+            }
+        } else {
+            sections.push(("Document".to_string(), 1, markdown.to_string()));
+        }
     }
 
     let mut entries = Vec::new();
@@ -233,7 +255,10 @@ pub fn audit_provenance_markdown_with_base(
     let mut user_cannot_confirm = 0usize;
 
     for (heading, line_start, body) in sections {
-        let marker = extract_marker(&body);
+        let marker = extract_marker(&body).or_else(|| {
+            find_ascii_ci_str(&body, "source:")
+                .map(|rest| format!("source: {}", rest.trim()))
+        });
         let status = classify_marker(marker.as_deref(), base_dir);
         let quantified_claims = extract_quantified_claims(&body);
         match status {

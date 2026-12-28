@@ -480,6 +480,8 @@ pub(crate) fn handle_rpc_request(req: &Value, paths: &ResolvedPaths, cwd: &Path)
     Some(resp)
 }
 
+const MAX_MCP_LINE_BYTES: usize = 2 * 1024 * 1024;
+
 /// Run the newline-delimited JSON-RPC 2.0 MCP server over stdin/stdout.
 pub fn run_mcp_stdio(paths: &ResolvedPaths, cwd: &Path) -> Result<()> {
     let stdin = std::io::stdin();
@@ -488,6 +490,16 @@ pub fn run_mcp_stdio(paths: &ResolvedPaths, cwd: &Path) -> Result<()> {
 
     for line in stdin.lock().lines() {
         let line = line?;
+        if line.len() > MAX_MCP_LINE_BYTES {
+            let err = json!({
+                "jsonrpc": "2.0",
+                "id": Value::Null,
+                "error": { "code": -32600, "message": "Request line exceeds 2 MiB limit" }
+            });
+            writeln!(out, "{err}")?;
+            out.flush()?;
+            continue;
+        }
         let trimmed = line.trim();
         if trimmed.is_empty() {
             continue;

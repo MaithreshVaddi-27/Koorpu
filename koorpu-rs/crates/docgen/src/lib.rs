@@ -724,6 +724,35 @@ pub fn render_standalone_cv(profile: &CandidateProfile, bullets: &[String]) -> S
         .filter(|s| !s.trim().is_empty())
         .map(|s| format!("\\section*{{Profile Summary}}\n{}\n\n", escape_latex(s)))
         .unwrap_or_default();
+    let exp_sec = if profile.experience.is_empty() {
+        format!("\\section*{{Relevant Highlights}}\n\\begin{{itemize}}\n{bullet_items}\n\\end{{itemize}}\n\n")
+    } else {
+        let blocks = profile
+            .experience
+            .iter()
+            .map(|e| {
+                let b_items = if e.bullets.is_empty() {
+                    String::new()
+                } else {
+                    let list = e
+                        .bullets
+                        .iter()
+                        .map(|b| format!("  \\item {}", escape_latex(&b.text)))
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    format!("\\begin{{itemize}}\n{list}\n\\end{{itemize}}\n")
+                };
+                format!(
+                    "\\textbf{{{}}} — {} \\hfill {}\\par\n{b_items}",
+                    escape_latex(&e.role),
+                    escape_latex(&e.company),
+                    escape_latex(&e.period)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n\\medskip\n");
+        format!("\\section*{{Experience}}\n{blocks}\n\n")
+    };
     let edu_sec = if profile.education.is_empty() {
         String::new()
     } else {
@@ -754,11 +783,7 @@ pub fn render_standalone_cv(profile: &CandidateProfile, bullets: &[String]) -> S
 {contact}\n\n\
 {summary_sec}\\section*{{Core Skills}}\n\
 {skills}\n\n\
-\\section*{{Relevant Highlights}}\n\
-\\begin{{itemize}}\n\
-{bullet_items}\n\
-\\end{{itemize}}\n\n\
-{edu_sec}\\end{{document}}\n",
+{exp_sec}{edu_sec}\\end{{document}}\n",
         escape_latex(&profile.name)
     )
 }
@@ -854,7 +879,7 @@ pub fn compile_with_existing_latex(
         let built_pdf = out_dir.join(format!("{build_stem}.pdf"));
         if succeeded && built_pdf.exists() {
             if built_pdf != pdf_path {
-                let _ = std::fs::rename(&built_pdf, &pdf_path);
+                std::fs::rename(&built_pdf, &pdf_path)?;
             }
             for ext in ["aux", "log", "out"] {
                 let _ = std::fs::remove_file(out_dir.join(format!("{stem}.{ext}")));
@@ -864,6 +889,9 @@ pub fn compile_with_existing_latex(
             return Ok(Some((eng.kind, pdf_path)));
         }
         let _ = std::fs::remove_file(out_dir.join(&adapted_name));
+    }
+    if discovery.selected.is_some() {
+        anyhow::bail!("installed LaTeX engine(s) failed or timed out compiling {}", tex_path.display());
     }
     Ok(None)
 }
