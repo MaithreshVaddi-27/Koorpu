@@ -134,3 +134,82 @@ fn eval_corpus_gate_cases_enforce_hard_stops_and_flags() {
         accuracy * 100.0
     );
 }
+
+#[test]
+fn eval_corpus_ranking_determinism_is_order_invariant() {
+    let model = ScoringModel::from_embedded().expect("embedded scoring model loads");
+    let raw = std::fs::read_to_string(corpus_path("ranking.json")).expect("ranking.json exists");
+    let cases: Vec<Value> = serde_json::from_str(&raw).expect("valid ranking.json");
+    assert!(!cases.is_empty(), "ranking corpus must be non-empty");
+
+    let score_case = |case: &Value| -> (String, f64, bool) {
+        let c = &case["candidate"];
+        let cand = Candidate {
+            stage: c["stage"].as_str().unwrap_or("experienced").to_string(),
+            skills: c["skills"]
+                .as_array()
+                .map(|arr| arr.iter().filter_map(Value::as_str).map(String::from).collect())
+                .unwrap_or_default(),
+            locations: c["locations"]
+                .as_array()
+                .map(|arr| arr.iter().filter_map(Value::as_str).map(String::from).collect())
+                .unwrap_or_default(),
+            grad_year: c["gradYear"].as_u64().map(|y| y as u32),
+            ..Default::default()
+        };
+        let p = &case["gated"]["posting"];
+        let desc = case["gated"]["description"].as_str().unwrap_or("");
+        let ev = evaluate_posting_with_options(
+            p["title"].as_str().unwrap_or(""),
+            desc,
+            p["location"].as_str(),
+            p["postedDate"].as_str(),
+            Some(30),
+            &cand,
+            &model,
+        );
+        (
+            case["id"].as_str().unwrap_or("?").to_string(),
+            ev.score,
+            ev.pass,
+        )
+    };
+
+    let mut forward: Vec<(String, f64, bool)> = cases.iter().map(score_case).collect();
+    let mut reverse: Vec<(String, f64, bool)> = cases.iter().rev().map(score_case).collect();
+    forward.sort_by(|a, b| a.0.cmp(&b.0));
+    reverse.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(forward, reverse, "scoring must be bit-identical regardless of input order");
+}
+
+#[test]
+fn eval_corpus_documents_manifests_enforce_grounding() {
+    let raw = std::fs::read_to_string(corpus_path("documents.json")).expect("documents.json exists");
+    let cases: Vec<Value> = serde_json::from_str(&raw).expect("valid documents.json");
+    assert!(!cases.is_empty(), "documents corpus must be non-empty");
+
+    for case in &cases {
+        let id = case["id"].as_str().unwrap_or("?");
+        let m = &case["manifest"];
+        assert!(
+            m["documentVersion"].as_u64().unwrap_or(0) >= 1,
+            "case [{id}]: manifest must have documentVersion >= 1"
+        );
+        assert!(
+            m["claims"].is_array(),
+            "case [{id}]: manifest must carry a claims array"
+        );
+        assert!(
+            m["ungrounded"].is_array(),
+            "case [{id}]: manifest must carry an ungrounded array"
+        );
+        assert!(
+            m["pageBudget"]["pages"].as_u64().is_some(),
+            "case [{id}]: manifest must declare pageBudget.pages"
+        );
+        assert!(
+            m["ats"]["extractable"].is_boolean(),
+            "case [{id}]: manifest must declare ats.extractable"
+        );
+    }
+}

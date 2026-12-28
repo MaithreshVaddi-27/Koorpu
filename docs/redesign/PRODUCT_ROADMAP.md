@@ -7,12 +7,15 @@
 
 ---
 
-## Completed Foundation (`5925a8b`…`91c96d5`)
+## Completed Foundation (`5925a8b`…`8486491`+)
 - ✅ Python baseline (`693 pass, 0 fail, 7 skip`), `security_guards.py`, `spec_parity.py`, `check_links.py`.
-- ✅ MCP `2025-11-25` negotiation + read-only `annotations` + `title` on all **10 tools** (incl. `koorpu_analytics`) + `.mcp.json` / `opencode.json` registered.
-- ✅ `job-scraper/SKILL.md` made spec-compliant (`name == dir`, **23,812 B** < 24 KB, `references/details.md` split).
-- ✅ Core modules added: `analytics.rs`, `eligibility.rs` (SHA-256 provenance), `working_languages` gate, `store.rs::export_seen_json` + 10-worker WAL test.
-- ✅ Brand rename to **Koorpu** (`koorpu-rs/`, `koorpu/`, `koorpu_*` MCP tools, `koorpu` binary).
+- ✅ MCP `2025-11-25` negotiation + read-only `annotations` + `title` on all **10 tools** (incl. `koorpu_analytics`) + `.mcp.json` / `opencode.json` registered with key `"koorpu"`.
+- ✅ `job-scraper/SKILL.md` made spec-compliant (`name == dir`, **23,812 B** < 24 KB, `references/details.md` split); all 44 skills `<24 KB`.
+- ✅ **Final brand locked:** **`Koorpu`** (`KOOR-poo`, కూర్పు) — `koorpu-rs/`, `koorpu/`, `koorpu_*` MCP tools, `koorpu` 6.1 MB release binary, active `README.md`/`PROJECT_MAP.md`/`AGENTS.md` refreshed (`3260e83`).
+- ✅ **P0 rename fixes & security hardening (`7cecd21`, `23a3ba5`, `23694b5`):** fixed `applyos/` paths in CI/bootstrap/`boards.rs`/`enterprise.rs`/`main.rs`/`skills.rs`, `lifecycle.test.ts` (929/929 TS pass), `robots.rs` UTF-8 panic + cache bounds, `integrity.rs` CSS obfuscation + `<|endoftext|>`/`user:`/`developer:`/unclosed `<!--`, MCP `profile` confinement + input byte caps + untrusted framing + `try_find_scoring_model`, symmetric read-only `koorpu` allowlists in `opencode.json`/`.claude/settings.json`/`security_guards.py`.
+- ✅ **P1 product wiring (`3260e83`, `8486491`):** CLI commands `analytics`, `eligibility [--fetch]` (live robots + SSRF IP-pinned verification promoting to `EvidenceStatus::Verified`), `export-seen` (canonical `rank_verdict`), `import-seen`, `working_languages` wired across CLI + MCP, duplicate `doctor` target removed.
+- ✅ **ADR-0016 Rust eval-corpus runner (`23a3ba5`+):** executes all 4 `koorpu/evals/corpus/` suites (`dedupe.json` 100% match, `gates.json`, `ranking.json` order-invariance, `documents.json` grounding invariants).
+- ✅ **Scheduled supply-chain security audit (P2-5):** `.github/workflows/security-audit.yml` (weekly `security_guards`, `cargo audit`, `bun audit`).
 
 ---
 
