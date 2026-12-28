@@ -39,10 +39,12 @@ fn is_disallowed_ipv4(v4: std::net::Ipv4Addr) -> bool {
         || v4.is_multicast()
         || o0 == 0 // 0.0.0.0/8 "this network"
         || (o0 == 100 && (64..=127).contains(&o1)) // 100.64.0.0/10 CGNAT
+        || (o0 == 192 && o1 == 0 && o2 == 0) // 192.0.0.0/24 IETF protocol assignments
         || (o0 == 192 && o1 == 0 && o2 == 2) // TEST-NET-1
         || (o0 == 198 && (o1 == 18 || o1 == 19)) // Benchmarking
         || (o0 == 198 && o1 == 51 && o2 == 100) // TEST-NET-2
         || (o0 == 203 && o1 == 0 && o2 == 113) // TEST-NET-3
+        || o0 >= 240 // 240.0.0.0/4 reserved / Class E
 }
 
 fn is_disallowed_ip(ip: IpAddr) -> bool {
@@ -52,12 +54,37 @@ fn is_disallowed_ip(ip: IpAddr) -> bool {
             if let Some(mapped) = v6.to_ipv4_mapped() {
                 return is_disallowed_ipv4(mapped);
             }
-            let seg0 = v6.segments()[0];
+            let segs = v6.segments();
+            let seg0 = segs[0];
+            // Deprecated IPv4-compatible IPv6 ::/96 (e.g. ::127.0.0.1)
+            if segs[0..6] == [0, 0, 0, 0, 0, 0] {
+                let embedded = std::net::Ipv4Addr::new(
+                    (segs[6] >> 8) as u8,
+                    segs[6] as u8,
+                    (segs[7] >> 8) as u8,
+                    segs[7] as u8,
+                );
+                if is_disallowed_ipv4(embedded) {
+                    return true;
+                }
+            }
+            // NAT64 well-known prefix 64:ff9b::/96
+            if segs[0..6] == [0x0064, 0xff9b, 0, 0, 0, 0] {
+                let embedded = std::net::Ipv4Addr::new(
+                    (segs[6] >> 8) as u8,
+                    segs[6] as u8,
+                    (segs[7] >> 8) as u8,
+                    segs[7] as u8,
+                );
+                return is_disallowed_ipv4(embedded);
+            }
             v6.is_loopback()
                 || v6.is_unspecified()
                 || v6.is_multicast()
+                || seg0 == 0x2002 // 6to4 2002::/16 (embeds IPv4)
                 || (seg0 & 0xfe00) == 0xfc00 // fc00::/7 Unique Local (ULA)
                 || (seg0 & 0xffc0) == 0xfe80 // fe80::/10 Unicast Link-Local
+                || (seg0 & 0xffc0) == 0xfec0 // fec0::/10 deprecated site-local
         }
     }
 }
@@ -161,6 +188,12 @@ mod tests {
         assert!(validate_public_url("http://169.254.169.254/latest/meta-data").is_err());
         assert!(validate_public_url("http://127.0.0.1:8080/admin").is_err());
         assert!(validate_public_url("http://[::ffff:127.0.0.1]/admin").is_err());
+        assert!(validate_public_url("http://[::127.0.0.1]/admin").is_err());
+        assert!(validate_public_url("http://[64:ff9b::169.254.169.254]/latest/meta-data/").is_err());
+        assert!(validate_public_url("http://[2002:7f00:0001::]/admin").is_err());
+        assert!(validate_public_url("http://[fec0::1]/").is_err());
+        assert!(validate_public_url("http://192.0.0.1/").is_err());
+        assert!(validate_public_url("http://240.0.0.1/").is_err());
         assert!(validate_public_url("http://[fe80::1]/").is_err());
         assert!(validate_public_url("http://[fc00::1]/").is_err());
         assert!(validate_public_url("http://100.64.0.1/").is_err());

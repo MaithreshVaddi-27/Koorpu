@@ -41,13 +41,36 @@ pub struct ProvenanceReport {
     pub entries: Vec<ProvenanceEntry>,
 }
 
+fn strip_prefix_ci<'a>(s: &'a str, prefix: &str) -> Option<&'a str> {
+    let mut s_chars = s.char_indices();
+    for p_ch in prefix.chars() {
+        let (_, s_ch) = s_chars.next()?;
+        if !s_ch.eq_ignore_ascii_case(&p_ch) {
+            return None;
+        }
+    }
+    let rest_idx = s_chars.next().map_or(s.len(), |(i, _)| i);
+    Some(&s[rest_idx..])
+}
+
+fn find_ascii_ci_str<'a>(s: &'a str, needle: &str) -> Option<&'a str> {
+    let mut start = 0;
+    while start < s.len() {
+        if let Some(rest) = strip_prefix_ci(&s[start..], needle) {
+            return Some(rest);
+        }
+        let step = s[start..].chars().next().map_or(1, char::len_utf8);
+        start += step;
+    }
+    None
+}
+
 fn extract_marker(section: &str) -> Option<String> {
     for line in section.lines() {
         let trimmed = line.trim();
-        let lower = trimmed.to_lowercase();
         for prefix in ["**provenance:**", "provenance:"] {
-            if lower.starts_with(prefix) {
-                let value = trimmed[prefix.len()..].trim();
+            if let Some(rest) = strip_prefix_ci(trimmed, prefix) {
+                let value = rest.trim();
                 if !value.is_empty() {
                     return Some(value.to_string());
                 }
@@ -59,11 +82,11 @@ fn extract_marker(section: &str) -> Option<String> {
 
 fn extract_source_path(marker: &str) -> Option<&str> {
     let trimmed = marker.trim();
-    let lower = trimmed.to_lowercase();
-    let idx = lower.find("source:")?;
-    let rest = trimmed[idx + "source:".len()..].trim();
+    let rest = find_ascii_ci_str(trimmed, "source:")?.trim();
     let first = rest.split_whitespace().next()?;
-    let cleaned = first.trim_matches(|c: char| matches!(c, '`' | '"' | '\'' | ',' | ';'));
+    let cleaned = first.trim_matches(|c: char| {
+        matches!(c, '`' | '"' | '\'' | ',' | ';' | ')' | ']' | '.')
+    });
     if cleaned.is_empty() || cleaned.starts_with("http://") || cleaned.starts_with("https://") {
         None
     } else {
@@ -141,15 +164,12 @@ pub fn extract_quantified_claims(text: &str) -> Vec<String> {
                 || tok.starts_with('₹')
                 || tok.starts_with('€')
                 || tok.starts_with('£')
-                || (tok.len() >= 2
-                    && matches!(tok_lower.as_bytes().last(), Some(b'x' | b'k' | b'm' | b'b'))
-                    && is_numeric_stem(&tok[..tok.len() - 1]))
-                || (tok.len() >= 3
-                    && (tok_lower.ends_with("ms")
-                        || tok_lower.ends_with("kb")
-                        || tok_lower.ends_with("mb")
-                        || tok_lower.ends_with("gb"))
-                    && is_numeric_stem(&tok[..tok.len() - 2]))
+                || tok_lower
+                    .strip_suffix(['x', 'k', 'm', 'b'])
+                    .is_some_and(is_numeric_stem)
+                || ["ms", "kb", "mb", "gb"]
+                    .iter()
+                    .any(|suf| tok_lower.strip_suffix(suf).is_some_and(is_numeric_stem))
                 || (tok.contains(',') && is_numeric_stem(tok));
             if looks_metric && !claims.contains(&(*tok).to_string()) {
                 claims.push((*tok).to_string());
@@ -298,6 +318,10 @@ Saved team roughly 30% time during onboarding.
         let rep = audit_provenance_markdown_with_base(doc, Some(&dir));
         assert_eq!(rep.entries[0].status, ProvenanceStatus::SourceBacked);
         assert_eq!(rep.entries[1].status, ProvenanceStatus::DerivedUnverified);
+        // UTF-8 safety: Turkish İ / multi-byte chars must never panic or corrupt source path.
+        assert_eq!(extract_source_path("İİ source: cv.md)"), Some("cv.md"));
+        assert_eq!(extract_source_path("İ source:é"), Some("é"));
+        let _ = extract_quantified_claims("éx 🚀ms 42%");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

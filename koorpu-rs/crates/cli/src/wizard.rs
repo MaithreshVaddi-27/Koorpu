@@ -700,6 +700,7 @@ pub fn extract_pdf_text(path: &std::path::Path) -> Result<String> {
     }
     let out = std::process::Command::new("pdftotext")
         .arg("-layout")
+        .arg("--")
         .arg(path)
         .arg("-")
         .output()

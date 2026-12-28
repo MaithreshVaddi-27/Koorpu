@@ -340,10 +340,19 @@ fn workday_date(posted_on: Option<&str>, now: DateTime<Utc>) -> Option<String> {
     if let Some(iso) = iso_date_prefix(Some(raw)) {
         return Some(iso);
     }
+    let lower = raw.to_ascii_lowercase();
+    if lower.contains("today") {
+        return Some(now.format("%Y-%m-%d").to_string());
+    }
+    if lower.contains("yesterday") {
+        return now.checked_sub_signed(Duration::days(1)).map(|d| d.format("%Y-%m-%d").to_string());
+    }
     let days: i64 = raw
         .split_whitespace()
         .find_map(|tok| tok.trim_end_matches('+').parse::<i64>().ok())?;
-    Some((now - Duration::days(days)).format("%Y-%m-%d").to_string())
+    let delta = Duration::try_days(days.clamp(0, 36_500))?;
+    now.checked_sub_signed(delta)
+        .map(|d| d.format("%Y-%m-%d").to_string())
 }
 
 pub fn parse_workday(

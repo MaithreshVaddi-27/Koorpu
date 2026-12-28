@@ -31,34 +31,38 @@ pub(crate) fn collect_deadline_rows(paths: &ResolvedPaths) -> Result<Vec<Deadlin
     }
 
     if paths.seen_json_path.is_file() {
-        let raw = std::fs::read_to_string(&paths.seen_json_path)?;
-        let parsed: serde_json::Value = serde_json::from_str(&raw)?;
-        let iter: Box<dyn Iterator<Item = &serde_json::Value>> = match &parsed {
-            serde_json::Value::Array(arr) => Box::new(arr.iter()),
-            serde_json::Value::Object(map) => {
-                if let Some(serde_json::Value::Array(arr)) = map.get("jobs") {
-                    Box::new(arr.iter())
-                } else {
-                    Box::new(map.values())
+        if let Ok(raw) = std::fs::read_to_string(&paths.seen_json_path) {
+            if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&raw) {
+                let iter: Box<dyn Iterator<Item = &serde_json::Value>> = match &parsed {
+                    serde_json::Value::Array(arr) => Box::new(arr.iter()),
+                    serde_json::Value::Object(map) => {
+                        if let Some(serde_json::Value::Object(seen)) = map.get("seen") {
+                            Box::new(seen.values())
+                        } else if let Some(serde_json::Value::Array(arr)) = map.get("jobs") {
+                            Box::new(arr.iter())
+                        } else {
+                            Box::new(map.values().filter(|v| v.is_object()))
+                        }
+                    }
+                    _ => Box::new(std::iter::empty()),
+                };
+                for item in iter {
+                    let company = item["company"].as_str().unwrap_or("Unknown").to_string();
+                    let role = item["title"]
+                        .as_str()
+                        .or_else(|| item["role"].as_str())
+                        .unwrap_or("Role")
+                        .to_string();
+                    let deadline = item["deadline"].as_str().map(ToString::to_string);
+                    let url = item["url"].as_str().unwrap_or("").to_string();
+                    if let Some(ref dl) = deadline {
+                        if !seen_keys.insert((company.to_lowercase(), role.to_lowercase(), dl.clone())) {
+                            continue;
+                        }
+                    }
+                    rows.push((company, role, deadline, url));
                 }
             }
-            _ => Box::new(std::iter::empty()),
-        };
-        for item in iter {
-            let company = item["company"].as_str().unwrap_or("Unknown").to_string();
-            let role = item["title"]
-                .as_str()
-                .or_else(|| item["role"].as_str())
-                .unwrap_or("Role")
-                .to_string();
-            let deadline = item["deadline"].as_str().map(ToString::to_string);
-            let url = item["url"].as_str().unwrap_or("").to_string();
-            if let Some(ref dl) = deadline {
-                if !seen_keys.insert((company.to_lowercase(), role.to_lowercase(), dl.clone())) {
-                    continue;
-                }
-            }
-            rows.push((company, role, deadline, url));
         }
     }
 
@@ -231,5 +235,24 @@ mod tests {
             resolve_provenance_base_dir(Path::new("/tmp/ws/stories.md")),
             Path::new("/tmp/ws")
         );
+    }
+
+    #[test]
+    fn collect_deadline_rows_reads_canonical_seen_wrapper() {
+        let dir = std::env::temp_dir().join(format!("koorpu_ops_dl_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut paths = koorpu_core::resolve_paths(koorpu_core::InstallScope::Project, &dir, &dir);
+        std::fs::create_dir_all(paths.seen_json_path.parent().unwrap()).unwrap();
+        std::fs::write(
+            &paths.seen_json_path,
+            r#"{"schemaVersion":1,"seen":{"https://ex.com/1":{"title":"SWE","company":"Acme","url":"https://ex.com/1","deadline":"2027-01-15"}}}"#,
+        )
+        .unwrap();
+        paths.db_path = dir.join("missing.db");
+        let rows = collect_deadline_rows(&paths).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].0, "Acme");
+        assert_eq!(rows[0].2.as_deref(), Some("2027-01-15"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

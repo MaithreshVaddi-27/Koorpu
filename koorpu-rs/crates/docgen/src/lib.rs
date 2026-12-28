@@ -676,7 +676,7 @@ pub fn build_document_manifest(
 /// Phase D: the candidate email must also survive as literal text — a PDF
 /// whose contact line garbles/mangles it must not pass on name+length alone.
 pub fn verify_pdf_ats(pdf_path: &Path, expected_name: &str, expected_email: &str) -> AtsCheckResult {
-    let Ok(out) = Command::new("pdftotext").arg(pdf_path).arg("-").output() else {
+    let Ok(out) = Command::new("pdftotext").arg("--").arg(pdf_path).arg("-").output() else {
         return AtsCheckResult { checked: false, ok: false, extracted_chars: 0, reason: "pdftotext not found".into() };
     };
     if !out.status.success() {

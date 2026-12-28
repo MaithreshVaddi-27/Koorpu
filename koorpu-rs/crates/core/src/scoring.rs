@@ -387,17 +387,22 @@ fn safe_snippet_around(haystack: &str, needle_lower: &str, max_chars: usize) -> 
 }
 
 pub fn contains_word_ascii(haystack_lower: &str, word_lower: &str) -> bool {
-    let bytes = haystack_lower.as_bytes();
     let wlen = word_lower.len();
-    if wlen == 0 || bytes.len() < wlen {
+    if wlen == 0 || haystack_lower.len() < wlen {
         return false;
     }
     let mut start = 0;
     while let Some(pos) = haystack_lower[start..].find(word_lower) {
         let abs = start + pos;
-        let before_ok = abs == 0 || !bytes[abs - 1].is_ascii_alphanumeric();
+        let before_ok = haystack_lower[..abs]
+            .chars()
+            .next_back()
+            .is_none_or(|c| !c.is_alphanumeric());
         let after = abs + wlen;
-        let after_ok = after == bytes.len() || !bytes[after].is_ascii_alphanumeric();
+        let after_ok = haystack_lower[after..]
+            .chars()
+            .next()
+            .is_none_or(|c| !c.is_alphanumeric());
         if before_ok && after_ok {
             return true;
         }
@@ -542,7 +547,10 @@ pub fn eligibility_gate(description: &str) -> GateResult {
     // substring-visible negation forms.)
     let lower = description.to_lowercase();
     let negated_before = |pos: usize| -> bool {
-        let from = pos.saturating_sub(25);
+        let mut from = pos.saturating_sub(25);
+        while from > 0 && !lower.is_char_boundary(from) {
+            from -= 1;
+        }
         let before = &lower[from..pos];
         before
             .split(|c: char| !c.is_alphabetic())
@@ -571,7 +579,8 @@ pub fn eligibility_gate(description: &str) -> GateResult {
         "active security clearance",
         "security clearance",
     ] {
-        if lower.find(pat).is_some_and(negated_before) {
+        let has_unnegated = lower.match_indices(pat).any(|(pos, _)| !negated_before(pos));
+        if !has_unnegated {
             continue;
         }
         if let Some(snippet) = safe_snippet_around(description, pat, 60) {
@@ -1060,8 +1069,8 @@ fn is_date_only(s: &str) -> bool {
     if &s[0..2] != "19" && &s[0..2] != "20" {
         return false;
     }
-    let month: u32 = s[2..4].parse().unwrap_or(0);
-    let day: u32 = s[4..6].parse().unwrap_or(0);
+    let month: u32 = s[4..6].parse().unwrap_or(0);
+    let day: u32 = s[6..8].parse().unwrap_or(0);
     (1..=12).contains(&month) && (1..=31).contains(&day)
 }
 
@@ -1789,6 +1798,18 @@ mod tests {
         assert_eq!(eligibility_gate("No citizenship required.").verdict, GateVerdict::PASS);
         assert_eq!(eligibility_gate("Must be a US citizen with active security clearance.").verdict, GateVerdict::FAIL);
         assert_eq!(eligibility_gate("No security clearance required.").verdict, GateVerdict::PASS);
+        // UTF-8 multi-byte safety & second-match negation check (must not panic or bypass).
+        let mb = format!("{}  must be a citizen", "₹".repeat(9));
+        assert_eq!(eligibility_gate(&mb).verdict, GateVerdict::FAIL);
+        assert_eq!(
+            eligibility_gate("No citizenship required initially. Citizenship required after conversion.").verdict,
+            GateVerdict::FAIL
+        );
+        // Date-only YYYYMMDD regression: modern dates must not collapse as req IDs.
+        assert!(is_date_only("20261228"));
+        assert!(!is_date_only("20051299"));
+        // Unicode word boundary: non-ASCII adjacent char must not match substring.
+        assert!(!contains_word_ascii("résumé", "sum"));
         assert_eq!(eligibility_gate("Only Indian citizens may apply.").verdict, GateVerdict::FAIL);
         assert_eq!(eligibility_gate("Indian citizens only.").verdict, GateVerdict::FAIL);
         // eval g-020: explicit no-bond statement is not a bond.

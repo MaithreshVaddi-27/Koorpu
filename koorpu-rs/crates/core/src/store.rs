@@ -65,24 +65,27 @@ pub fn normalize_tracker_status(raw: &str) -> String {
     }
 }
 
-/// Convert raw user search terms into safe FTS5 `MATCH` syntax (protecting `C++`, `Next.js`, `-`).
+/// Convert raw user search terms into safe FTS5 `MATCH` syntax (protecting `C++`, `Next.js`, `-`,
+/// and dropping leading/trailing/consecutive `AND`/`OR` operators that trigger FTS5 syntax errors).
 pub fn fts_sanitize_query(raw: &str) -> String {
-    let tokens: Vec<String> = raw
-        .split_whitespace()
-        .filter_map(|tok| {
-            if tok == "AND" || tok == "OR" {
-                Some(tok.to_string())
-            } else {
-                let clean = tok.replace('"', "");
-                if clean.is_empty() {
-                    None
-                } else {
-                    Some(format!("\"{clean}\""))
-                }
+    let mut out: Vec<String> = Vec::new();
+    for tok in raw.split_whitespace() {
+        if tok == "AND" || tok == "OR" {
+            let prev_is_term = out.last().is_some_and(|p| p != "AND" && p != "OR");
+            if prev_is_term {
+                out.push(tok.to_string());
             }
-        })
-        .collect();
-    tokens.join(" ")
+        } else {
+            let clean = tok.replace('"', "");
+            if !clean.is_empty() {
+                out.push(format!("\"{clean}\""));
+            }
+        }
+    }
+    while out.last().is_some_and(|p| p == "AND" || p == "OR") {
+        out.pop();
+    }
+    out.join(" ")
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -413,14 +416,18 @@ impl ApplyosStore {
             "INSERT INTO tracker (date, company, sector, role, role_type, channel, status, contact_person, fit_rating, notes, cv_file, cover_letter_file, url, deadline)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
              ON CONFLICT(company, role) DO UPDATE SET
-               date = excluded.date,
+               date = CASE WHEN excluded.date != '' THEN excluded.date ELSE tracker.date END,
                sector = CASE WHEN excluded.sector != '' THEN excluded.sector ELSE tracker.sector END,
                role_type = CASE WHEN excluded.role_type != '' THEN excluded.role_type ELSE tracker.role_type END,
                channel = CASE WHEN excluded.channel != '' THEN excluded.channel ELSE tracker.channel END,
-               status = excluded.status,
+               status = CASE
+                 WHEN excluded.status = 'drafted' AND tracker.status != 'drafted' AND tracker.status != ''
+                 THEN tracker.status
+                 ELSE excluded.status
+               END,
                contact_person = CASE WHEN excluded.contact_person != '' THEN excluded.contact_person ELSE tracker.contact_person END,
                fit_rating = CASE WHEN excluded.fit_rating != '' THEN excluded.fit_rating ELSE tracker.fit_rating END,
-               notes = excluded.notes,
+               notes = CASE WHEN excluded.notes != '' THEN excluded.notes ELSE tracker.notes END,
                cv_file = CASE WHEN excluded.cv_file != '' THEN excluded.cv_file ELSE tracker.cv_file END,
                cover_letter_file = CASE WHEN excluded.cover_letter_file != '' THEN excluded.cover_letter_file ELSE tracker.cover_letter_file END,
                url = CASE WHEN excluded.url != '' THEN excluded.url ELSE tracker.url END,

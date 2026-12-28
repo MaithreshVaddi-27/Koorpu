@@ -317,17 +317,20 @@ pub fn build_liveness_client() -> Result<Client> {
         .build()?)
 }
 
-async fn read_body_limited(resp: reqwest::Response, raw_url: &str) -> Result<String> {
+async fn read_body_limited(mut resp: reqwest::Response, raw_url: &str) -> Result<String> {
     if let Some(len) = resp.content_length() {
-        if len as usize > MAX_HTTP_BODY_BYTES {
+        if len > MAX_HTTP_BODY_BYTES as u64 {
             anyhow::bail!("response too large ({len} bytes) from {raw_url}");
         }
     }
-    let bytes = resp.bytes().await?;
-    if bytes.len() > MAX_HTTP_BODY_BYTES {
-        anyhow::bail!("response exceeded {MAX_HTTP_BODY_BYTES} byte cap from {raw_url}");
+    let mut buf: Vec<u8> = Vec::new();
+    while let Some(chunk) = resp.chunk().await? {
+        if buf.len().saturating_add(chunk.len()) > MAX_HTTP_BODY_BYTES {
+            anyhow::bail!("response exceeded {MAX_HTTP_BODY_BYTES} byte cap from {raw_url}");
+        }
+        buf.extend_from_slice(&chunk);
     }
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
+    Ok(String::from_utf8_lossy(&buf).into_owned())
 }
 
 async fn send_public_with_retry<F>(client: &Client, raw_url: &str, initial_as_get: bool, mut build: F) -> Result<String>
@@ -509,8 +512,24 @@ pub fn strip_tags_then_decode(html: &str) -> String {
 fn strip_script_and_style(mut html: &str) -> String {
     let mut out = String::with_capacity(html.len());
     while !html.is_empty() {
-        let s_pos = find_ascii_ci(html, "<script");
-        let y_pos = find_ascii_ci(html, "<style");
+        let find_tag = |tag: &str| -> Option<usize> {
+            let mut offset = 0usize;
+            while let Some(rel) = find_ascii_ci(&html[offset..], tag) {
+                let pos = offset + rel;
+                let after = pos + tag.len();
+                let delimited = html
+                    .as_bytes()
+                    .get(after)
+                    .is_none_or(|b| b.is_ascii_whitespace() || *b == b'>' || *b == b'/');
+                if delimited {
+                    return Some(pos);
+                }
+                offset = after;
+            }
+            None
+        };
+        let s_pos = find_tag("<script");
+        let y_pos = find_tag("<style");
         let next = match (s_pos, y_pos) {
             (Some(a), Some(b)) => Some((a.min(b), if a <= b { "</script>" } else { "</style>" })),
             (Some(a), None) => Some((a, "</script>")),
@@ -534,14 +553,24 @@ fn strip_script_and_style(mut html: &str) -> String {
 
 fn strip_tags_only(html: &str) -> String {
     let mut out = String::with_capacity(html.len());
+    let mut chars = html.char_indices().peekable();
     let mut in_tag = false;
-    for ch in html.chars() {
+    while let Some((_, ch)) = chars.next() {
         match ch {
-            '<' => {
-                in_tag = true;
-                out.push(' ');
+            '<' if !in_tag => {
+                // Only treat `<` as an HTML tag when followed by ASCII alpha, `/`, `!`, or `?`,
+                // preserving prose comparisons like "Requires < 2 years experience".
+                let starts_tag = chars
+                    .peek()
+                    .is_some_and(|(_, next)| next.is_ascii_alphabetic() || matches!(next, '/' | '!' | '?'));
+                if starts_tag {
+                    in_tag = true;
+                    out.push(' ');
+                } else {
+                    out.push('<');
+                }
             }
-            '>' => in_tag = false,
+            '>' if in_tag => in_tag = false,
             _ if !in_tag => out.push(ch),
             _ => {}
         }
