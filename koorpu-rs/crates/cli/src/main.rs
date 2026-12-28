@@ -86,6 +86,12 @@ enum TrackerSubcommand {
         date: Option<String>,
         #[arg(long, default_value = "")]
         url: String,
+        #[arg(long, default_value = "")]
+        deadline: String,
+        #[arg(long, default_value = "")]
+        channel: String,
+        #[arg(long, default_value = "")]
+        cv_file: String,
     },
 }
 
@@ -1122,7 +1128,13 @@ async fn main() -> Result<()> {
             judgment,
         } => {
             let prof = load_profile_or_default(profile, &paths.profile_dir)?;
-            let custom_tpl = template.as_ref().and_then(|p| std::fs::read_to_string(p).ok());
+            let custom_tpl = match template.as_ref() {
+                Some(p) => Some(
+                    std::fs::read_to_string(p)
+                        .map_err(|e| anyhow::anyhow!("cannot read --template {}: {e}", p.display()))?,
+                ),
+                None => None,
+            };
             let discovery = detect_latex_engines(latex_engine.map(Into::into));
             let model = find_scoring_model(&cwd);
             let target_dir = out_dir.unwrap_or_else(|| paths.output_dir.clone());
@@ -1355,7 +1367,22 @@ async fn main() -> Result<()> {
                         .as_ref()
                         .map(|(_, p)| p.display().to_string())
                         .unwrap_or_else(|| tex_path.display().to_string()),
-                    notes: format!("gaps: {}", pack.gaps.join(", ")),
+                    notes: {
+                        let existing_note = store
+                            .list_tracker(None)
+                            .ok()
+                            .and_then(|rows| {
+                                rows.into_iter()
+                                    .find(|r| r.company == comp && r.role == role_title)
+                                    .map(|r| r.notes)
+                            })
+                            .unwrap_or_default();
+                        if !existing_note.trim().is_empty() && !existing_note.starts_with("gaps:") {
+                            existing_note
+                        } else {
+                            format!("gaps: {}", pack.gaps.join(", "))
+                        }
+                    },
                     url: item.ref_url.clone(),
                     ..Default::default()
                 })?;
@@ -1376,6 +1403,14 @@ async fn main() -> Result<()> {
                     );
                     if let Some(note) = &compile_note {
                         println!("  compile: {note}");
+                    }
+                    if !pack.integrity_findings.is_empty() {
+                        let kinds: Vec<&str> = pack.integrity_findings.iter().map(|f| f.kind.as_str()).collect();
+                        eprintln!(
+                            "  WARNING: {} integrity finding(s) in posting ({}) — review carefully before applying!",
+                            pack.integrity_findings.len(),
+                            kinds.join(", ")
+                        );
                     }
                 }
             }
@@ -1481,18 +1516,36 @@ async fn main() -> Result<()> {
                         println!("Exported {n} tracker row(s) safely to {}", dest.display());
                     }
                 }
-                TrackerSubcommand::Set { company, role, status, notes, date, url } => {
+                TrackerSubcommand::Set {
+                    company,
+                    role,
+                    status,
+                    notes,
+                    date,
+                    url,
+                    deadline,
+                    channel,
+                    cv_file,
+                } => {
                     let chosen_date = date.unwrap_or_else(today_iso);
-                    store.upsert_tracker(&TrackerEntry {
+                    let entry = TrackerEntry {
                         date: chosen_date,
                         company: company.clone(),
                         role: role.clone(),
                         status: status.clone(),
                         notes,
                         url,
+                        deadline,
+                        channel,
+                        cv_file,
                         ..Default::default()
-                    })?;
-                    println!("Updated tracker: {company} / {role} -> {status}");
+                    };
+                    store.upsert_tracker(&entry)?;
+                    if cli.format == "json" {
+                        println!("{}", serde_json::to_string_pretty(&entry)?);
+                    } else {
+                        println!("Updated tracker: {company} / {role} -> {status}");
+                    }
                 }
                 TrackerSubcommand::List { status } => {
                     let rows = store.list_tracker(status.as_deref())?;
@@ -1500,7 +1553,17 @@ async fn main() -> Result<()> {
                         println!("{}", serde_json::to_string_pretty(&rows)?);
                     } else {
                         for r in rows {
-                            println!("{} | {} | {} | {}", r.date, r.company, r.role, r.status);
+                            let dl = if r.deadline.is_empty() {
+                                String::new()
+                            } else {
+                                format!(" | due:{}", r.deadline)
+                            };
+                            let note = if r.notes.is_empty() {
+                                String::new()
+                            } else {
+                                format!(" | {}", r.notes)
+                            };
+                            println!("{} | {} | {} | {}{}{}", r.date, r.company, r.role, r.status, dl, note);
                         }
                     }
                 }
