@@ -125,20 +125,21 @@ koorpu --global install-skills
 | Command | Purpose |
 |---|---|
 | `koorpu init` | Initialize local SQLite + FTS5 workspace (`--global` or `--project`) |
-| `koorpu setup` | Guided profile wizard (`--from-resume` imports local PDF via `pdftotext`) |
+| `koorpu setup` | Guided profile wizard (`--from-resume` reads local `.pdf` via `pdftotext`, plus `.txt` and `.md` directly) |
 | `koorpu scrape` | Concurrent, robots-gated, SSRF-pinned job discovery |
-| `koorpu rank` | Transparent 9-gate + 4-dimension scoring against `framework/scoring.json` |
-| `koorpu guard <file>` | Scan any posting for prompt injection, hidden CSS, bidi controls, or homoglyphs |
-| `koorpu provenance <file>` | Audit quantified claims in story banks/notes (`source-backed` vs `derived-unverified`) |
-| `koorpu pii <scrub\|restore>` | Reversible local scrubber for emails, phones, and custom tokens |
-| `koorpu deadlines [--days N]` | List upcoming application closing dates |
+| `koorpu rank` | Transparent 9-gate + 4-dimension scoring against `framework/scoring.json`, sorted eligible-first & score-descending |
+| `koorpu guard <file>` | Scan any posting for prompt injection, hidden CSS, bidi controls, homoglyphs, role delimiters, or scam signals |
+| `koorpu provenance <file>` | Audit quantified claims in story banks/notes (inline bullets + sections: `source-backed` vs `derived-unverified`) |
+| `koorpu pii <scrub\|restore>` | Reversible local scrubber for emails, phones, and custom tokens (`0600` map permissions on Unix) |
+| `koorpu deadlines [--days N]` | List upcoming application closing dates (SQLite + canonical `seen_jobs.json`) |
 | `koorpu analytics` | Local, zero-telemetry application funnel metrics (response & interview rates, channels, CV versions) |
-| `koorpu eligibility --ref <url>` | Auditable SHA-256 eligibility evidence records per gate for a stored posting |
+| `koorpu eligibility --ref <url> [--fetch]` | Auditable SHA-256 eligibility evidence records per gate (`--fetch` re-verifies live URL, promoting to `Verified`) |
+| `koorpu tracker set <company> <role> --status ...` | Track status with `--notes`, `--deadline`, `--channel`, `--cv-file`, `--url`, and `--format json` |
 | `koorpu export-seen [--output <file>]` | Deterministically export postings to schemaVersion-1 `seen_jobs.json` (`rank_verdict`) |
-| `koorpu import-seen --input <file>` | Import a `seen_jobs.json` snapshot into SQLite WAL/FTS5 |
+| `koorpu import-seen --input <file>` | Import a `seen_jobs.json` snapshot into SQLite WAL/FTS5 (preserving `deadline`) |
 | `koorpu ics --title ... --start ...` | Export interviews or deadlines to standards-compliant `.ics` files |
 | `koorpu ai-status` | Show harness-only mode (`api_key_required: false`), MCP command, and detected harnesses |
-| `koorpu apply` | Generate tailored Markdown/LaTeX application pack (human reviews & submits) |
+| `koorpu apply` | Generate tailored Markdown/LaTeX application pack with integrity warnings (preserves tracker status & custom notes; human submits) |
 | `koorpu ui` | Launch the native `ratatui` terminal dashboard |
 | `koorpu report` | Generate a CSP-hardened offline HTML pipeline report |
 | `koorpu doctor` | Check workspace paths, DB, LaTeX, AI status, and agent runtimes |
@@ -194,7 +195,9 @@ koorpu ai-status   # Reports mode="harness", api_key_required=false, and detecte
 
 ## Documentation
 
-### Strategy, Architecture & Quality (v2 Redesign)
+### Strategy, Architecture & Redesign (2026-12)
+- **Redesign Pack & Current Audit:** [docs/redesign/README.md](docs/redesign/README.md) · [docs/redesign/AUDIT-2026-12-26.md](docs/redesign/AUDIT-2026-12-26.md) · [docs/redesign/PRODUCT_ROADMAP.md](docs/redesign/PRODUCT_ROADMAP.md)
+- **Docs Hub:** [docs/README.md](docs/README.md)
 - **Product Vision:** [docs/strategy/PRODUCT-VISION.md](docs/strategy/PRODUCT-VISION.md)
 - **Brand Naming Audit (`Koorpu`, prior `Candimark` audit):** [docs/redesign/NAMING-AND-RESEARCH.md](docs/redesign/NAMING-AND-RESEARCH.md) · [docs/strategy/BRAND-NAMING-AUDIT.md](docs/strategy/BRAND-NAMING-AUDIT.md)
 - **Competitive Analysis (vs `career-ops` & peers):** [docs/strategy/COMPETITIVE-ANALYSIS.md](docs/strategy/COMPETITIVE-ANALYSIS.md)

@@ -1,4 +1,4 @@
-# ApplyOS Project Map
+# Koorpu Project Map
 
 One page that says what every folder is for, what you put where, and where
 results come out. The README's [Project structure](README.md#project-structure)
@@ -101,7 +101,7 @@ holds the runnable Bun CLIs that touch the job boards.
 | `.applyos/` (gitignored) | Project-isolated workspace created by `koorpu --project` (`profile/`, `workspace/applyos.db`, `input/`, `output/`) |
 | `templates/cv-stock/` | The stock LaTeX CV, resume, and governed cover-letter template the framework compiles and tailors from |
 | `examples/` | Worked examples (the `example-search` provider template) |
-| `assets/` | Brand assets (the ApplyOS mascot used in the README) |
+| `assets/` | Brand assets (the Koorpu mascot used in the README) |
 | `templates/` | Custom CV/resume templates registered via `/add-template` |
 | `tools/` | Python tooling: `rank_state.py` (state engine), `security_guards.py`, `verify_pdf.py`, `lint_skills.py`, `robots_check.py`, `check_links.py` |
 | `tests/` | The Python test suite pinning the contracts above |

@@ -97,7 +97,7 @@ enum TrackerSubcommand {
 
 #[derive(Debug, Subcommand)]
 enum Commands {
-    /// Initialize global or per-project ApplyOS SQLite DB & directories (importing CSV/JSON if present).
+    /// Initialize global or per-project Koorpu SQLite DB & directories (importing CSV/JSON if present).
     Init {
         #[arg(long)]
         with_skills: bool,
@@ -274,19 +274,19 @@ enum Commands {
         #[arg(long)]
         engine: Option<LatexChoice>,
     },
-    /// Install ApplyOS workflow/engineering skills & read-only agents globally or per-project.
+    /// Install Koorpu workflow skills & read-only agents globally or per-project.
     InstallSkills {
         #[arg(long)]
         dry_run: bool,
     },
-    /// Remove ApplyOS-installed skills/agents while preserving user-owned ones.
+    /// Remove Koorpu-installed skills/agents while preserving user-owned ones.
     UninstallSkills,
     /// Generate an offline CSP-hardened HTML pipeline report.
     Report {
         #[arg(long)]
         out: Option<PathBuf>,
     },
-    /// Print the shared ApplyOS machine-readable contract schema.
+    /// Print the shared Koorpu machine-readable contract schema.
     Contract,
     /// Show resolved paths, DB status, and runtime skill/agent directories.
     Doctor,
@@ -1618,7 +1618,7 @@ async fn main() -> Result<()> {
         }
         Commands::UninstallSkills => {
             let removed = skills::uninstall_skills_for_scope(paths.is_global, &cwd, &home);
-            println!("Removed {removed} ApplyOS skill/agent entry(s).");
+            println!("Removed {removed} Koorpu skill/agent entry(s).");
         }
         Commands::Report { out } => {
             let store = ApplyosStore::open(&paths.db_path)?;
